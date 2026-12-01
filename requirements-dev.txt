@@ -1,0 +1,3 @@
+-r requirements.txt
+pefile
+capstone>=5

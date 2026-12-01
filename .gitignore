@@ -1,0 +1,14 @@
+# build output
+dll/build/
+dist/
+# python
+.venv/
+__pycache__/
+*.pyc
+# never commit game files
+*.xxx
+*.exe
+*.dll
+*.log
+shpad-backup/
+backup/
