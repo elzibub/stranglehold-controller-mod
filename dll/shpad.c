@@ -126,6 +126,9 @@ static void load_config(void)
     cfg.trace_screens     = (int)GetPrivateProfileIntA("Gamepad", "TraceScreens", 0, ini);
     if (cfg.left_dz < 0 || cfg.left_dz > 32000) cfg.left_dz = 7849;
     if (cfg.right_dz < 0 || cfg.right_dz > 32000) cfg.right_dz = 8689;
+    /* 0 would never release (release is below the threshold), 255 would never press */
+    if (cfg.trigger_threshold < 1) cfg.trigger_threshold = 1;
+    if (cfg.trigger_threshold > 254) cfg.trigger_threshold = 254;
 }
 
 /* ------------------------------------------------------------ pad state */
