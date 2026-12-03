@@ -546,7 +546,7 @@ static void pad_frame(BYTE *wviewport, float dt)
         /* next_scan == 0: never scanned yet (a plain signed compare against 0 fails while
          * GetTickCount() is above 2^31, i.e. ~24.8-49.7 days of uptime) */
         int scan = !st.next_scan || (int)(now - st.next_scan) >= 0;
-        long best_l = -1, best_r = -1;
+        unsigned best_l = 0, best_r = 0;   /* squared magnitudes; xs starts centred */
         if (scan) st.next_scan = (now + 1000) | 1;   /* never 0 */
         memset(&xs, 0, sizeof(xs));
         for (i = 0; i < 4; i++) {
@@ -579,8 +579,11 @@ static void pad_frame(BYTE *wviewport, float dt)
             if (one.Gamepad.bLeftTrigger > xs.Gamepad.bLeftTrigger) xs.Gamepad.bLeftTrigger = one.Gamepad.bLeftTrigger;
             if (one.Gamepad.bRightTrigger > xs.Gamepad.bRightTrigger) xs.Gamepad.bRightTrigger = one.Gamepad.bRightTrigger;
             {
-                long l = (long)one.Gamepad.sThumbLX * one.Gamepad.sThumbLX + (long)one.Gamepad.sThumbLY * one.Gamepad.sThumbLY;
-                long r = (long)one.Gamepad.sThumbRX * one.Gamepad.sThumbRX + (long)one.Gamepad.sThumbRY * one.Gamepad.sThumbRY;
+                /* unsigned: 2 * 32768^2 = 2^31 does not fit a 32-bit long */
+                int lx = one.Gamepad.sThumbLX, ly = one.Gamepad.sThumbLY;
+                int rx = one.Gamepad.sThumbRX, ry = one.Gamepad.sThumbRY;
+                unsigned l = (unsigned)(lx * lx) + (unsigned)(ly * ly);
+                unsigned r = (unsigned)(rx * rx) + (unsigned)(ry * ry);
                 if (l > best_l) { best_l = l; xs.Gamepad.sThumbLX = one.Gamepad.sThumbLX; xs.Gamepad.sThumbLY = one.Gamepad.sThumbLY; }
                 if (r > best_r) { best_r = r; xs.Gamepad.sThumbRX = one.Gamepad.sThumbRX; xs.Gamepad.sThumbRY = one.Gamepad.sThumbRY; }
             }
