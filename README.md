@@ -144,6 +144,10 @@ Briefly:
 
 [docs/TECHNICAL.md](docs/TECHNICAL.md) has the full notes: what the PC build still contains, the control-script and menu-data formats, and the reverse-engineering tools.
 
+## License
+
+The mod's code and documentation are released under the [MIT License](LICENSE). This covers only this project. Stranglehold and its files belong to their rights holders.
+
 ## Disclaimer
 
 This is an unofficial fan project, not affiliated with or endorsed by the game's developers, publishers or rights holders, or by GOG. It contains no game files. The installer patches your own copy and keeps backups of everything it changes.
