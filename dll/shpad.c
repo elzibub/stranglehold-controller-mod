@@ -730,6 +730,16 @@ static BYTE *screen_page_base(BYTE *p)
     return 0;
 }
 
+/* true if [a, a + n) is committed, readable memory (n small: at most one region boundary matters) */
+static int readable(DWORD a, DWORD n)
+{
+    MEMORY_BASIC_INFORMATION mbi;
+    if (!VirtualQuery((const void *)a, &mbi, sizeof(mbi)) || mbi.State != 0x1000 /* MEM_COMMIT */ ||
+        (mbi.Protect & 0x101 /* PAGE_NOACCESS | PAGE_GUARD */))
+        return 0;
+    return a + n <= (DWORD)mbi.BaseAddress + mbi.RegionSize;
+}
+
 static DWORD rel(BYTE *base, DWORD v)
 {
     return (v >= (DWORD)base && v < (DWORD)base + 0x100000) ? v - (DWORD)base : v;
@@ -763,12 +773,14 @@ static void trace_action(BYTE *script, int index, DWORD args, int opcode)
     n = wsprintfA(line, "scr page=%X h=+%X i=%d op=%d %s(", rel(base, *(DWORD *)(base + 0x14)),
                   (DWORD)(script - base), index, opcode, nm);
     if (args && args < 0x100000) args += (DWORD)base;      /* still an offset (not fixed up) */
-    if (args >= (DWORD)base && args < (DWORD)base + 0x100000) {
+    if (args >= (DWORD)base && args < (DWORD)base + 0x100000 && readable(args, 4)) {
         cnt = *(int *)args;
         for (k = 0; k < cnt && k < 4; k++) {
-            DWORD a = *(DWORD *)(args + 4 + 4 * k);
+            DWORD a;
+            if (!readable(args + 4 + 4 * k, 4)) break;
+            a = *(DWORD *)(args + 4 + 4 * k);
             if (a && a < 0x100000) a += (DWORD)base;
-            if (a >= (DWORD)base && a < (DWORD)base + 0x100000) {
+            if (a >= (DWORD)base && a < (DWORD)base + 0x100000 && readable(a, 8)) {
                 int kind = *(int *)a, v = *(int *)(a + 4);
                 if (kind == 10 || kind == 6) n += wsprintfA(line + n, "%sobj+%X", k ? ", " : "", rel(base, (DWORD)v));
                 else n += wsprintfA(line + n, "%sk%d:%d", k ? ", " : "", kind, v);
