@@ -226,7 +226,7 @@ def patch_file(src, dst=None, check=False, verbose=False):
     orig = open(src, 'rb').read()
     plain, pt = _load(orig)
     if _already(pt):
-        if dst:
+        if dst and not check:
             open(dst, 'wb').write(orig)
         return f'{os.path.basename(src)}: already patched' + (' (check only)' if check else '')
     total = 0
