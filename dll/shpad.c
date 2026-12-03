@@ -783,7 +783,7 @@ static void trace_action(BYTE *script, int index, DWORD args, int opcode)
 
 /* setup(script = handler block, index, owner = runtime object, opcode, args, ctx): the caller
  * (0x9B37B0) passes the owning element third and the argument list fifth; If::Run reads +0x28. */
-static void __fastcall hk_action_setup(BYTE *self, void *edx, BYTE *script, int index, DWORD owner,
+static BYTE __fastcall hk_action_setup(BYTE *self, void *edx, BYTE *script, int index, DWORD owner,
                                        int opcode, DWORD args, DWORD ctx)
 {
     /* identical to the original 0x9B95E0 */
@@ -797,6 +797,7 @@ static void __fastcall hk_action_setup(BYTE *self, void *edx, BYTE *script, int 
     self[0x11] = 1;
     (void)edx;
     if (cfg.trace_screens) trace_action(script, index, args, opcode);
+    return 1;   /* the original leaves al = 1 (mov al,1 for the two flag stores) */
 }
 
 static void install_screen_tracer(void)
