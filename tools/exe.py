@@ -1,7 +1,13 @@
-import pefile, struct, bisect, os, pickle
-import tempfile
+import pefile, struct, bisect, os
+from array import array
 # path to Binaries/Retail-Stranglehold.exe: pass it in, or set SH_EXE
 EXE = os.environ.get('SH_EXE')
+def _cache_dir():
+    base = (os.environ.get('LOCALAPPDATA') if os.name == 'nt' else None) or \
+        os.environ.get('XDG_CACHE_HOME') or os.path.join(os.path.expanduser('~'), '.cache')
+    return os.path.join(base, 'stranglehold-controller-mod')
+
+
 class Exe:
     def __init__(self, path=EXE):
         if not path:
@@ -9,13 +15,20 @@ class Exe:
         self.pe = pe = pefile.PE(path, fast_load=True)
         self.base = pe.OPTIONAL_HEADER.ImageBase
         self.img = bytes(pe.get_memory_mapped_image())
-        cache = os.path.join(tempfile.gettempdir(), 'sh_relocs_%x.pkl' % pe.FILE_HEADER.TimeDateStamp)
+        # relocation RVAs, cached as raw little-endian u32s in a per-user cache directory
+        cache = os.path.join(_cache_dir(), 'relocs_%x.u32' % pe.FILE_HEADER.TimeDateStamp)
+        self.relocs = None
         if os.path.exists(cache):
-            self.relocs = pickle.load(open(cache, 'rb'))
-        else:
+            a = array('I')
+            with open(cache, 'rb') as f:
+                a.frombytes(f.read())
+            self.relocs = list(a)
+        if self.relocs is None:
             pe.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY['IMAGE_DIRECTORY_ENTRY_BASERELOC']])
             self.relocs = [r.rva for b in pe.DIRECTORY_ENTRY_BASERELOC for r in b.entries if r.type == 3]
-            pickle.dump(self.relocs, open(cache, 'wb'))
+            os.makedirs(os.path.dirname(cache), exist_ok=True)
+            with open(cache, 'wb') as f:
+                f.write(array('I', self.relocs).tobytes())
         self._xref = None
     def u32(self, va): return struct.unpack_from('<I', self.img, va - self.base)[0]
     def bytes_at(self, va, n): return self.img[va - self.base: va - self.base + n]
@@ -74,9 +87,12 @@ def dis_func(x, va, maxlen=0x800, names=None):
         if i.mnemonic in ('ret', 'jmp') and i.address >= maxtarget: break
     return out
 def load_names(x):
-    import pickle, os
+    """KEY_* FName global addresses -> names, from the generated dll/offsets.h (k_key_names)."""
+    import re
     names = {}
-    kp = os.path.join(os.environ.get('TMPDIR', '/tmp'), 'sh_keyglobals.pkl')
-    if os.path.exists(kp):
-        for k, g in pickle.load(open(kp, 'rb')).items(): names[g] = 'KEY_' + k; names[g+4] = 'KEY_' + k + '.Number'
+    hdr = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'dll', 'offsets.h')
+    if os.path.exists(hdr):
+        with open(hdr) as f:
+            for rva, k in re.findall(r'\{ 0x([0-9A-Fa-f]+)u, "(\w+)" \}', f.read()):
+                g = x.base + int(rva, 16); names[g] = 'KEY_' + k; names[g+4] = 'KEY_' + k + '.Number'
     return names

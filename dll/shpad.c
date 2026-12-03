@@ -126,6 +126,9 @@ static void load_config(void)
     cfg.trace_screens     = (int)GetPrivateProfileIntA("Gamepad", "TraceScreens", 0, ini);
     if (cfg.left_dz < 0 || cfg.left_dz > 32000) cfg.left_dz = 7849;
     if (cfg.right_dz < 0 || cfg.right_dz > 32000) cfg.right_dz = 8689;
+    /* 0 would never release (release is below the threshold), 255 would never press */
+    if (cfg.trigger_threshold < 1) cfg.trigger_threshold = 1;
+    if (cfg.trigger_threshold > 254) cfg.trigger_threshold = 254;
 }
 
 /* ------------------------------------------------------------ pad state */
@@ -540,9 +543,11 @@ static void pad_frame(BYTE *wviewport, float dt)
     {
         XINPUT_STATE one;
         DWORD now = GetTickCount();
-        int scan = (int)(now - st.next_scan) >= 0;
+        /* next_scan == 0: never scanned yet (a plain signed compare against 0 fails while
+         * GetTickCount() is above 2^31, i.e. ~24.8-49.7 days of uptime) */
+        int scan = !st.next_scan || (int)(now - st.next_scan) >= 0;
         unsigned best_l = 0, best_r = 0;   /* squared magnitudes; xs starts centred */
-        if (scan) st.next_scan = now + 1000;
+        if (scan) st.next_scan = (now + 1000) | 1;   /* never 0 */
         memset(&xs, 0, sizeof(xs));
         for (i = 0; i < 4; i++) {
             if (cfg.pad >= 0 && (int)i != cfg.pad) continue;
@@ -647,8 +652,8 @@ static void __fastcall hk_process_input(void *self, void *edx, float dt)
     g_orig_process_input(self, edx, dt);
     pad_frame((BYTE *)self, dt);
     now = GetTickCount();
-    if ((int)(now - next_summary) >= 0) {
-        next_summary = now + 5000;
+    if (!next_summary || (int)(now - next_summary) >= 0) {
+        next_summary = (now + 5000) | 1;
         if (dg.sent_keys != last_sent) {
             last_sent = dg.sent_keys;
             logf("summary: pad key events sent=%d, reached InputMux=%d (pad axis events reaching it=%d, real keys=%d)",
@@ -733,6 +738,16 @@ static BYTE *screen_page_base(BYTE *p)
     return 0;
 }
 
+/* true if [a, a + n) is committed, readable memory (n small: at most one region boundary matters) */
+static int readable(DWORD a, DWORD n)
+{
+    MEMORY_BASIC_INFORMATION mbi;
+    if (!VirtualQuery((const void *)a, &mbi, sizeof(mbi)) || mbi.State != 0x1000 /* MEM_COMMIT */ ||
+        (mbi.Protect & 0x101 /* PAGE_NOACCESS | PAGE_GUARD */))
+        return 0;
+    return a + n <= (DWORD)mbi.BaseAddress + mbi.RegionSize;
+}
+
 static DWORD rel(BYTE *base, DWORD v)
 {
     return (v >= (DWORD)base && v < (DWORD)base + 0x100000) ? v - (DWORD)base : v;
@@ -766,12 +781,14 @@ static void trace_action(BYTE *script, int index, DWORD args, int opcode)
     n = wsprintfA(line, "scr page=%X h=+%X i=%d op=%d %s(", rel(base, *(DWORD *)(base + 0x14)),
                   (DWORD)(script - base), index, opcode, nm);
     if (args && args < 0x100000) args += (DWORD)base;      /* still an offset (not fixed up) */
-    if (args >= (DWORD)base && args < (DWORD)base + 0x100000) {
+    if (args >= (DWORD)base && args < (DWORD)base + 0x100000 && readable(args, 4)) {
         cnt = *(int *)args;
         for (k = 0; k < cnt && k < 4; k++) {
-            DWORD a = *(DWORD *)(args + 4 + 4 * k);
+            DWORD a;
+            if (!readable(args + 4 + 4 * k, 4)) break;
+            a = *(DWORD *)(args + 4 + 4 * k);
             if (a && a < 0x100000) a += (DWORD)base;
-            if (a >= (DWORD)base && a < (DWORD)base + 0x100000) {
+            if (a >= (DWORD)base && a < (DWORD)base + 0x100000 && readable(a, 8)) {
                 int kind = *(int *)a, v = *(int *)(a + 4);
                 if (kind == 10 || kind == 6) n += wsprintfA(line + n, "%sobj+%X", k ? ", " : "", rel(base, (DWORD)v));
                 else n += wsprintfA(line + n, "%sk%d:%d", k ? ", " : "", kind, v);
@@ -784,7 +801,7 @@ static void trace_action(BYTE *script, int index, DWORD args, int opcode)
 
 /* setup(script = handler block, index, owner = runtime object, opcode, args, ctx): the caller
  * (0x9B37B0) passes the owning element third and the argument list fifth; If::Run reads +0x28. */
-static void __fastcall hk_action_setup(BYTE *self, void *edx, BYTE *script, int index, DWORD owner,
+static BYTE __fastcall hk_action_setup(BYTE *self, void *edx, BYTE *script, int index, DWORD owner,
                                        int opcode, DWORD args, DWORD ctx)
 {
     /* identical to the original 0x9B95E0 */
@@ -798,6 +815,7 @@ static void __fastcall hk_action_setup(BYTE *self, void *edx, BYTE *script, int 
     self[0x11] = 1;
     (void)edx;
     if (cfg.trace_screens) trace_action(script, index, args, opcode);
+    return 1;   /* the original leaves al = 1 (mov al,1 for the two flag stores) */
 }
 
 static void install_screen_tracer(void)
@@ -848,10 +866,6 @@ static void install_glyph_hooks(void)
     BYTE *site = g_exe + SH_RVA_TOKEN_BUTTON_SITE;
     BYTE patch[19];
     int rel, ok = 1;
-
-    /* device tracking: real keyboard/mouse events */
-    ok &= hook_vtable_slot(SH_RVA_VPC_VT_INPUTKEY, SH_VPC_INPUTKEY_ORIG, (void *)hk_vpc_key, (void **)&g_orig_vpc_key);
-    ok &= hook_vtable_slot(SH_RVA_VPC_VT_INPUTAXIS, SH_VPC_INPUTAXIS_ORIG, (void *)hk_vpc_axis, (void **)&g_orig_vpc_axis);
 
     /* %ACTION% tokens: ReplaceTokens -> GetActionButtonName(action) */
     g_orig_action_name = (ActionName_t)(g_exe + SH_RVA_TOKEN_ACTION_FN);
@@ -908,6 +922,13 @@ static int install_hook(void)
     if (hook_vtable_slot(SH_RVA_MUX_VT_INPUTKEY, SH_MUX_INPUTKEY_ORIG, (void *)hk_mux_key, (void **)&g_orig_mux_key) &&
         hook_vtable_slot(SH_RVA_MUX_VT_INPUTAXIS, SH_MUX_INPUTAXIS_ORIG, (void *)hk_mux_axis, (void **)&g_orig_mux_axis))
         logf("InputMux diagnostics hooked", 0, 0, 0, 0);
+    /* last-used device tracking (real keyboard/mouse events): both the glyphs and the stick
+     * camera follow it, so it is needed whenever either is on */
+    if (cfg.glyphs || cfg.stick_camera) {
+        int a = hook_vtable_slot(SH_RVA_VPC_VT_INPUTKEY, SH_VPC_INPUTKEY_ORIG, (void *)hk_vpc_key, (void **)&g_orig_vpc_key);
+        int b = hook_vtable_slot(SH_RVA_VPC_VT_INPUTAXIS, SH_VPC_INPUTAXIS_ORIG, (void *)hk_vpc_axis, (void **)&g_orig_vpc_axis);
+        logf("device tracking hooks %s", (int)(a && b ? "installed" : "INCOMPLETE"), 0, 0, 0);
+    }
     if (cfg.glyphs) install_glyph_hooks();
     if (cfg.trace_screens) install_screen_tracer();
     if (cfg.stick_camera) {
