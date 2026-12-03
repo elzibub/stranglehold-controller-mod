@@ -38,9 +38,27 @@ def key_globals(x):
         out[name] = found
     return out
 
+def _fname_global_at(x, site):
+    """If `site` is the imm32 of `push str; call FName::FName; mov reg,[eax]; mov [global],reg`,
+    return the global's VA."""
+    if x.bytes_at(site - 1, 1) != b'\x68':
+        return None
+    called = False; reg = None
+    for i in x.disasm(site - 1, 80, 16):
+        if i.mnemonic == 'call':
+            if not i.op_str.startswith('0x') or int(i.op_str, 16) != FNAME_CTOR: return None
+            called = True; continue
+        if called and i.mnemonic == 'mov' and i.op_str.endswith('dword ptr [eax]'):
+            reg = i.op_str.split(',')[0]; continue
+        if called and reg and i.mnemonic == 'mov' and i.op_str.startswith('dword ptr [0x') and i.op_str.endswith(reg):
+            return int(i.op_str.split('[')[1].split(']')[0], 16)
+    return None
+
 def all_key_globals(x):
-    """Every engine key FName global: name -> VA (for readable diagnostics)."""
-    xr = x.xrefs(); out = {}
+    """Every engine key FName global: name -> VA (for readable diagnostics).
+    Pass 1 uses the key-name string pool to find the key-init code; pass 2 takes every FName global
+    that code writes, wherever its string lives (some, e.g. "F" and "Insert", are pooled elsewhere)."""
+    xr = x.xrefs(); found = {}
     for sva, sites in xr.items():
         if not (0xE45000 <= sva <= 0xE47000):
             continue
@@ -48,18 +66,20 @@ def all_key_globals(x):
         if not name or not name.isidentifier():
             continue
         for site in sites:
-            if x.bytes_at(site - 1, 1) != b'\x68':
+            g = _fname_global_at(x, site)
+            if g:
+                found[name] = (g, site); break
+    lo = min(s for _, s in found.values()); hi = max(s for _, s in found.values())
+    glo = min(g for g, _ in found.values()); ghi = max(g for g, _ in found.values())
+    for sva, sites in xr.items():
+        for site in sites:
+            if not lo <= site <= hi:
                 continue
-            called = False; reg = None
-            for i in x.disasm(site - 1, 80, 16):
-                if i.mnemonic == 'call':
-                    if not i.op_str.startswith('0x') or int(i.op_str, 16) != FNAME_CTOR: break
-                    called = True; continue
-                if called and i.mnemonic == 'mov' and i.op_str.endswith('dword ptr [eax]'):
-                    reg = i.op_str.split(',')[0]; continue
-                if called and reg and i.mnemonic == 'mov' and i.op_str.startswith('dword ptr [0x') and i.op_str.endswith(reg):
-                    out[name] = int(i.op_str.split('[')[1].split(']')[0], 16); break
-    return out
+            g = _fname_global_at(x, site)
+            name = x.read_wstr(sva, 64)
+            if g and glo <= g <= ghi and name and name.isidentifier() and name not in found:
+                found[name] = (g, site)
+    return {n: g for n, (g, _) in found.items()}
 
 def main():
     x = Exe(sys.argv[1]) if len(sys.argv) > 1 else Exe()
@@ -84,6 +104,13 @@ def main():
     btn_site = 0x6BDA21                            # inline LocalizedButtonMappings[i] lookup, 19 bytes
     bb = x.bytes_at(btn_site, 19)
     assert bb == bytes.fromhex('8b068b4c24108b51688d0440395c82048d0482'), 'button lookup bytes mismatch'
+    # shpad replaces those 19 bytes with a call, which keeps eax/ebx/flags but clobbers ecx/edx.
+    # Safe because both successors rewrite ecx (lea ecx,[esp+28h]) and call a thiscall before
+    # anything reads ecx/edx:  je +18h ; mov eax,[eax] ; push eax ; lea ecx,[esp+28h] ; call ...
+    #                    and at the je target:  mov eax,imm32 ; push eax ; lea ecx,[esp+28h] ; call ...
+    assert x.bytes_at(btn_site + 19, 10) == bytes.fromhex('74188b00508d4c2428e8'), 'button lookup successor mismatch'
+    assert x.bytes_at(btn_site + 19 + 2 + 0x18, 1) == b'\xb8' and \
+        x.bytes_at(btn_site + 19 + 2 + 0x18 + 5, 6) == bytes.fromhex('508d4c2428e8'), 'button lookup je target mismatch'
     vt = 0xDBC174                                  # UWooGameViewportClient, FViewportClient sub-object vtable
     assert x.u32(vt + 0x24) == 0x661F70 and x.u32(vt + 0x28) == 0x4D5BC0, 'viewport client vtable mismatch'
     print('/* UWooControllerTokenManager::ReplaceTokens -> GetActionButtonName (thiscall, ret 4) */')

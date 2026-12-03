@@ -44,7 +44,7 @@ static const unsigned k_replace_tokens_calls[] = { 0x002BE8F4u, 0x002BEDBEu, 0x0
 #define SH_RVA_MUX_VT_INPUTAXIS  0x0093E678u
 #define SH_MUX_INPUTKEY_ORIG     0x000A2590u
 #define SH_MUX_INPUTAXIS_ORIG    0x000A2650u
-/* all 154 engine key names, for readable logs */
+/* all 156 engine key names, for readable logs */
 static const struct { unsigned rva; const char *name; } k_key_names[] = {
     { 0x00CAE0F0u, "MouseX" },
     { 0x00CAE0F8u, "MouseY" },
@@ -89,6 +89,7 @@ static const struct { unsigned rva; const char *name; } k_key_names[] = {
     { 0x00CAE230u, "Up" },
     { 0x00CAE238u, "Right" },
     { 0x00CAE240u, "Down" },
+    { 0x00CAE248u, "Insert" },
     { 0x00CAE250u, "Delete" },
     { 0x00CAE258u, "Zero" },
     { 0x00CAE260u, "One" },
@@ -105,6 +106,7 @@ static const struct { unsigned rva; const char *name; } k_key_names[] = {
     { 0x00CAE2B8u, "C" },
     { 0x00CAE2C0u, "D" },
     { 0x00CAE2C8u, "E" },
+    { 0x00CAE2D0u, "F" },
     { 0x00CAE2D8u, "G" },
     { 0x00CAE2E0u, "H" },
     { 0x00CAE2E8u, "I" },
