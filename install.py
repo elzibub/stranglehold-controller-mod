@@ -101,10 +101,12 @@ def merge_ini(template, installed):
 def ensure_dll():
     if os.path.isfile(DLL):
         return
-    if os.name != 'nt' and shutil.which('clang') and shutil.which('lld-link'):
+    if os.name != 'nt' and all(shutil.which(t) for t in ('clang', 'lld-link', 'llvm-dlltool')):
         print('building DFEngine.dll ...', flush=True)
-        subprocess.run(['sh', BUILD_SH], check=True)
-        return
+        if subprocess.run(['sh', BUILD_SH]).returncode == 0 and os.path.isfile(DLL):
+            return
+        die('building DFEngine.dll failed (see the output above). Use a release download,\n'
+            '       which includes the DLL.')
     die('dll/build/DFEngine.dll is missing. Use a release download (it includes the DLL),\n'
         '       or build it with dll/build.sh (needs clang, lld and llvm-dlltool).')
 
@@ -137,19 +139,38 @@ def install(game, force):
         else:
             plan.append((name, mod, saved, True))
 
+    if not os.path.isfile(game.b('DFEngine_orig.dll')) and is_ours(game.b('DFEngine.dll')):
+        die('Binaries/DFEngine.dll is the mod but DFEngine_orig.dll is gone; '
+            'restore the game files (GOG Galaxy: Verify / Repair) and run this again')
+
     os.makedirs(game.backup, exist_ok=True)
 
-    # 1. the injector: our DFEngine.dll forwards CreateDFEngine to the original, renamed
+    # 1. stage everything next to its destination, so a failure here leaves the game untouched.
+    #    Backing up a pristine file is harmless, so that happens now too.
+    staged = []                                   # (tmp, destination)
+    try:
+        for name, mod, src, backup_first in plan:
+            if backup_first:
+                shutil.copy2(game.c(name), src)
+            tmp = game.c(name) + '.shpad-tmp'
+            staged.append((tmp, game.c(name)))
+            print(mod.patch_file(src, tmp))
+        dll_tmp = game.b('DFEngine.dll.shpad-tmp')
+        staged.append((dll_tmp, game.b('DFEngine.dll')))
+        shutil.copyfile(DLL, dll_tmp)
+    except BaseException:
+        for tmp, _ in staged:
+            if os.path.isfile(tmp):
+                os.remove(tmp)
+        print('error: patching failed; no game files were changed', file=sys.stderr)
+        raise
+
+    # 2. the injector: our DFEngine.dll forwards CreateDFEngine to the original, renamed
     if not os.path.isfile(game.b('DFEngine_orig.dll')):
-        if is_ours(game.b('DFEngine.dll')):
-            die('Binaries/DFEngine.dll is the mod but DFEngine_orig.dll is gone; '
-                'restore the game files (GOG Galaxy: Verify / Repair) and run this again')
         shutil.copy2(game.b('DFEngine.dll'), game.k('DFEngine.dll'))
         replace(game.b('DFEngine.dll'), game.b('DFEngine_orig.dll'))
     elif not os.path.isfile(game.k('DFEngine.dll')):
         shutil.copy2(game.b('DFEngine_orig.dll'), game.k('DFEngine.dll'))
-    shutil.copyfile(DLL, game.b('DFEngine.dll.shpad-tmp'))
-    replace(game.b('DFEngine.dll.shpad-tmp'), game.b('DFEngine.dll'))
     if os.path.isfile(game.b('shpad.ini')):
         added = merge_ini(INI, game.b('shpad.ini'))
         print('installed DFEngine.dll; kept your shpad.ini' +
@@ -158,13 +179,9 @@ def install(game, force):
         shutil.copyfile(INI, game.b('shpad.ini'))
         print('installed DFEngine.dll and shpad.ini')
 
-    # 2. control scripts (Startup_<lang>.xxx) and menu data (ui_*.xxx)
-    for name, mod, src, backup_first in plan:
-        if backup_first:
-            shutil.copy2(game.c(name), src)
-        tmp = game.c(name) + '.shpad-tmp'
-        print(mod.patch_file(src, tmp))
-        replace(tmp, game.c(name))
+    # 3. swap in the staged DLL, control scripts (Startup_<lang>.xxx) and menu data (ui_*.xxx)
+    for tmp, dst in staged:
+        replace(tmp, dst)
 
     print(f'done. Originals are in {game.backup}\n'
           'Launch the game; Binaries/shpad.log shows what the mod did.')
