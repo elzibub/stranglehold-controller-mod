@@ -100,10 +100,12 @@ def merge_ini(template, installed):
 def ensure_dll():
     if os.path.isfile(DLL):
         return
-    if os.name != 'nt' and shutil.which('clang') and shutil.which('lld-link'):
+    if os.name != 'nt' and all(shutil.which(t) for t in ('clang', 'lld-link', 'llvm-dlltool')):
         print('building DFEngine.dll ...', flush=True)
-        subprocess.run(['sh', BUILD_SH], check=True)
-        return
+        if subprocess.run(['sh', BUILD_SH]).returncode == 0 and os.path.isfile(DLL):
+            return
+        die('building DFEngine.dll failed (see the output above). Use a release download,\n'
+            '       which includes the DLL.')
     die('dll/build/DFEngine.dll is missing. Use a release download (it includes the DLL),\n'
         '       or build it with dll/build.sh (needs clang, lld and llvm-dlltool).')
 
