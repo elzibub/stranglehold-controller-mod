@@ -540,9 +540,11 @@ static void pad_frame(BYTE *wviewport, float dt)
     {
         XINPUT_STATE one;
         DWORD now = GetTickCount();
-        int scan = (int)(now - st.next_scan) >= 0;
+        /* next_scan == 0: never scanned yet (a plain signed compare against 0 fails while
+         * GetTickCount() is above 2^31, i.e. ~24.8-49.7 days of uptime) */
+        int scan = !st.next_scan || (int)(now - st.next_scan) >= 0;
         long best_l = -1, best_r = -1;
-        if (scan) st.next_scan = now + 1000;
+        if (scan) st.next_scan = (now + 1000) | 1;   /* never 0 */
         memset(&xs, 0, sizeof(xs));
         for (i = 0; i < 4; i++) {
             if (cfg.pad >= 0 && (int)i != cfg.pad) continue;
@@ -644,8 +646,8 @@ static void __fastcall hk_process_input(void *self, void *edx, float dt)
     g_orig_process_input(self, edx, dt);
     pad_frame((BYTE *)self, dt);
     now = GetTickCount();
-    if ((int)(now - next_summary) >= 0) {
-        next_summary = now + 5000;
+    if (!next_summary || (int)(now - next_summary) >= 0) {
+        next_summary = (now + 5000) | 1;
         if (dg.sent_keys != last_sent) {
             last_sent = dg.sent_keys;
             logf("summary: pad key events sent=%d, reached InputMux=%d (pad axis events reaching it=%d, real keys=%d)",
