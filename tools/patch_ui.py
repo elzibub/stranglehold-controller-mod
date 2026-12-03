@@ -80,7 +80,8 @@ def patch_file(src, dst, verbose=False):
         if cur == new:
             if verbose: print(f'  already: {why}')
             continue
-        assert cur == old, (hex(off), cur.hex(), old.hex())
+        if cur != old:
+            raise SystemExit(f'{src}@{off:#x}: unexpected bytes {cur.hex()} (wanted {old.hex()}) ({why})')
         data[off:off + 4] = new
         changed += 1
         if verbose: print(f'  {why}')

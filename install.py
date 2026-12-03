@@ -61,7 +61,8 @@ def exe_timestamp(path):
 
 
 def supported_timestamp():
-    m = re.search(r'#define\s+SH_EXE_TIMESTAMP\s+0x([0-9A-Fa-f]+)', open(OFFSETS).read())
+    with open(OFFSETS) as f:
+        m = re.search(r'#define\s+SH_EXE_TIMESTAMP\s+0x([0-9A-Fa-f]+)', f.read())
     return int(m[1], 16)
 
 

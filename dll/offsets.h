@@ -32,7 +32,7 @@ static const unsigned k_replace_tokens_calls[] = { 0x002BE8F4u, 0x002BEDBEu, 0x0
 #define SH_RVA_GENGINE           0x00CAE0E8u
 #define SH_RVA_GLOG              0x00BA689Cu
 #define SH_ENGINE_FEXEC_OFS      0x38
-/* Screen*Action setup(script, index, args, opcode, owner, ctx) - thiscall, ret 0x18 (re-implemented by the tracer) */
+/* Screen*Action setup(script, index, owner, opcode, args, ctx) - thiscall, ret 0x18 (re-implemented by the tracer) */
 #define SH_RVA_ACTION_SETUP      0x005B95E0u
 #define SH_ACTION_SETUP_BYTES { 0x8B, 0x44, 0x24, 0x04, 0x8B, 0x54, 0x24, 0x10 }
 /* PC menu POLY draw: skips quads textured with any pad-button icon; `mov esi,[IAT _stricmp]` at +6 */

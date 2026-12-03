@@ -131,7 +131,7 @@ def main():
     # shared screen-action setup (vtable slot 1 of every Screen*Action): stores the instruction context
     sb = x.bytes_at(0x9B95E0, 0x35)
     assert sb == bytes.fromhex('8b4424048b5424108941148b44240889510c8b5424188941188b44240c8951208b542414894124b001895128884110884111c21800'), 'action setup mismatch'
-    print('/* Screen*Action setup(script, index, args, opcode, owner, ctx) - thiscall, ret 0x18 (re-implemented by the tracer) */')
+    print('/* Screen*Action setup(script, index, owner, opcode, args, ctx) - thiscall, ret 0x18 (re-implemented by the tracer) */')
     print(f'#define SH_RVA_ACTION_SETUP      0x{0x9B95E0 - base:08X}u')
     print(f'#define SH_ACTION_SETUP_BYTES {{ {", ".join("0x%02X" % c for c in sb[:8])} }}')
     # PC-only menu quad filter in the POLY draw (0x6DC770): before drawing, the texture name is
