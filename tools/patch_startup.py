@@ -181,8 +181,9 @@ class Patcher:
                                 changed += self.put_i32(pr.value_off, new, old)
         elif kind == 'textop':
             _, cfg, mapping, _, _ = patch
-            # an op may already hold its target value; the sign of the swap is decided per op from
-            # the original (unpatched) value, so re-running on a patched file is a no-op.
+            # each op is rewritten at most once per run (checked against the buffer), so a swap such
+            # as A<->B is not undone by the reverse mapping. A swap is NOT idempotent across runs:
+            # patch_file() relies on _already() to never re-apply to a patched package.
             for name, i in self.byname.items():
                 if not (name.startswith(cfg + '.') and self.p.clsname(self.p.exports[i - 1]) == 'MwyInputTextOp'):
                     continue
@@ -224,10 +225,10 @@ def patch_file(src, dst=None, check=False, verbose=False):
     """Patch src into dst (an already-patched src is copied unchanged). Returns a summary line."""
     orig = open(src, 'rb').read()
     plain, pt = _load(orig)
-    if _already(pt) and not check:
-        if dst:
+    if _already(pt):
+        if dst and not check:
             open(dst, 'wb').write(orig)
-        return f'{os.path.basename(src)}: already patched'
+        return f'{os.path.basename(src)}: already patched' + (' (check only)' if check else '')
     total = 0
     for patch in PATCHES:
         total += pt.apply(patch)

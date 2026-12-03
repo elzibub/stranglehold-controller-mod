@@ -193,7 +193,7 @@ static int is_key(DWORD rva, int index, int number)
 /* readable key names for the log (all engine KEY_* globals, generated into offsets.h) */
 static const char *key_name(int index, int number)
 {
-    static char buf[16];
+    static char buf[24];   /* "name#-2147483648" */
     unsigned i;
     for (i = 0; i < sizeof(k_key_names) / sizeof(k_key_names[0]); i++)
         if (is_key(k_key_names[i].rva, index, number)) return k_key_names[i].name;
@@ -420,7 +420,8 @@ static FString *__fastcall hk_replace_tokens(void *self, void *edx, FString *out
     FString *r = g_orig_replace_tokens(self, edx, out, in);
     if (r && glyphs_active()) {
         FString *pc = *(FString **)((BYTE *)self + SH_TOKEN_LOCALIZED_ARRAY_OFS);
-        if (pc) {
+        int count = *(int *)((BYTE *)self + SH_TOKEN_LOCALIZED_ARRAY_OFS + 4);   /* TArray Num */
+        if (pc && count > CI_START && count > CI_L2) {
             replace_word(r, &pc[CI_START], &g_text_start);   /* "Press ENTER"    -> "Press START" */
             replace_word(r, &pc[CI_L2], &g_text_a);          /* "Press SPACEBAR" -> "Press A"     */
         }
@@ -530,7 +531,14 @@ static void pad_frame(BYTE *wviewport, float dt)
     int ok = 0;
 
     t.client = *(void **)(wviewport + VPORT_CLIENT_OFS);
-    if (!t.client || !load_xinput()) return;
+    if (!t.client) {
+        /* no client to release keys to: forget them, so the next client gets no stray releases */
+        memset(st.button_down, 0, sizeof(st.button_down));
+        st.lt_down = st.rt_down = 0;
+        memset(st.axis, 0, sizeof(st.axis));
+        return;
+    }
+    if (!load_xinput()) return;
     t.viewport = wviewport + VPORT_FVIEWPORT;
     vt = *(void ***)t.client;
     t.key = (InputKey_t)vt[VT_INPUTKEY];
