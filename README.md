@@ -98,7 +98,7 @@ Camera speed comes from **Horizontal Speed** and **Vertical Speed** in the in-ga
 | `Enabled` | 1 | 0 turns the mod off without uninstalling it |
 | `Pad` | -1 | XInput slot: -1 = every connected controller (merged), 0–3 = one specific slot |
 | `LeftDeadZone`, `RightDeadZone` | 7849, 8689 | Stick dead zones, 0–32767 |
-| `TriggerThreshold` | 30 | How far a trigger must travel to count as pressed, 0–255 |
+| `TriggerThreshold` | 30 | How far a trigger must travel to count as pressed, 1–254 |
 | `InvertLookY` | 0 | 1 inverts the camera's vertical axis |
 | `FocusOnly` | 1 | Ignore the controller while the game window is in the background |
 | `Glyphs` | 1 | Button prompts: 0 = keyboard/mouse only, 1 = follow the last device used, 2 = always controller |
