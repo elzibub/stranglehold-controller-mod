@@ -848,10 +848,6 @@ static void install_glyph_hooks(void)
     BYTE patch[19];
     int rel, ok = 1;
 
-    /* device tracking: real keyboard/mouse events */
-    ok &= hook_vtable_slot(SH_RVA_VPC_VT_INPUTKEY, SH_VPC_INPUTKEY_ORIG, (void *)hk_vpc_key, (void **)&g_orig_vpc_key);
-    ok &= hook_vtable_slot(SH_RVA_VPC_VT_INPUTAXIS, SH_VPC_INPUTAXIS_ORIG, (void *)hk_vpc_axis, (void **)&g_orig_vpc_axis);
-
     /* %ACTION% tokens: ReplaceTokens -> GetActionButtonName(action) */
     g_orig_action_name = (ActionName_t)(g_exe + SH_RVA_TOKEN_ACTION_FN);
     ok &= redirect_call(SH_RVA_TOKEN_ACTION_CALL, action_call, (void *)hk_action_name, "action token call");
@@ -907,6 +903,13 @@ static int install_hook(void)
     if (hook_vtable_slot(SH_RVA_MUX_VT_INPUTKEY, SH_MUX_INPUTKEY_ORIG, (void *)hk_mux_key, (void **)&g_orig_mux_key) &&
         hook_vtable_slot(SH_RVA_MUX_VT_INPUTAXIS, SH_MUX_INPUTAXIS_ORIG, (void *)hk_mux_axis, (void **)&g_orig_mux_axis))
         logf("InputMux diagnostics hooked", 0, 0, 0, 0);
+    /* last-used device tracking (real keyboard/mouse events): both the glyphs and the stick
+     * camera follow it, so it is needed whenever either is on */
+    if (cfg.glyphs || cfg.stick_camera) {
+        int a = hook_vtable_slot(SH_RVA_VPC_VT_INPUTKEY, SH_VPC_INPUTKEY_ORIG, (void *)hk_vpc_key, (void **)&g_orig_vpc_key);
+        int b = hook_vtable_slot(SH_RVA_VPC_VT_INPUTAXIS, SH_VPC_INPUTAXIS_ORIG, (void *)hk_vpc_axis, (void **)&g_orig_vpc_axis);
+        logf("device tracking hooks %s", (int)(a && b ? "installed" : "INCOMPLETE"), 0, 0, 0);
+    }
     if (cfg.glyphs) install_glyph_hooks();
     if (cfg.trace_screens) install_screen_tracer();
     if (cfg.stick_camera) {
