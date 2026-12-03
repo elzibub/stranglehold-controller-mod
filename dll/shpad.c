@@ -88,7 +88,7 @@ static char g_dir[260];
 static HANDLE g_log = (HANDLE)-1;
 static int g_log_lines;
 
-static void logf(const char *fmt, int a, int b, int c, int d)
+static void log_line(const char *fmt, int a, int b, int c, int d)
 {
     char line[512]; DWORD w;
     if (g_log == (HANDLE)-1 || g_log_lines > 1500) return;
@@ -97,7 +97,7 @@ static void logf(const char *fmt, int a, int b, int c, int d)
     WriteFile(g_log, line, n, &w, 0);
     g_log_lines++;
 }
-static void logs(const char *fmt, const char *s) { logf(fmt, (int)s, 0, 0, 0); }
+static void logs(const char *fmt, const char *s) { log_line(fmt, (int)s, 0, 0, 0); }
 
 static void path_in_dir(char *out, const char *file)
 {
@@ -206,8 +206,8 @@ static void note_device(int dev, const char *why, int cid)
     if (g_last_device == dev) return;
     g_last_device = dev;
     if (g_device_switch_logs++ < 40)
-        logf("prompts now use %s (%s, controller id %d)",
-             (int)(dev == DEV_PAD ? "gamepad glyphs" : "keyboard/mouse names"), (int)why, cid, 0);
+        log_line("prompts now use %s (%s, controller id %d)",
+                 (int)(dev == DEV_PAD ? "gamepad glyphs" : "keyboard/mouse names"), (int)why, cid, 0);
 }
 
 static void send_key(Target *t, DWORD rva, int pressed)
@@ -242,7 +242,7 @@ static BOOL __fastcall hk_vpc_key(void *self, void *edx, void *vp, int cid, int 
     if (!g_injecting && !is_key(SH_RVA_KEY_MouseXYInput, ki, kn)) {
         if (g_real_key_logs < 40) {
             g_real_key_logs++;
-            logf("real key: %s event=%d controller id %d", (int)key_name(ki, kn), ev, cid, 0);
+            log_line("real key: %s event=%d controller id %d", (int)key_name(ki, kn), ev, cid, 0);
         }
         if (ev == IE_Pressed) { g_seen_kbm = 1; note_device(DEV_KEYBOARD, key_name(ki, kn), cid); }
     }
@@ -271,8 +271,8 @@ static BOOL __fastcall hk_mux_key(void *self, void *edx, int cid, int ki, int kn
     else if (!is_key(SH_RVA_KEY_MouseXYInput, ki, kn)) dg.mux_keys_real++;
     if (dg.logged < 60 && !is_key(SH_RVA_KEY_MouseXYInput, ki, kn)) {
         dg.logged++;
-        logf("InputMux got key %s event=%d controller id %d (%s)", (int)key_name(ki, kn), ev, cid,
-             (int)(g_injecting ? "from pad" : "real"));
+        log_line("InputMux got key %s event=%d controller id %d (%s)", (int)key_name(ki, kn), ev, cid,
+                 (int)(g_injecting ? "from pad" : "real"));
     }
     return g_orig_mux_key(self, edx, cid, ki, kn, ev, amt);
 }
@@ -346,7 +346,7 @@ static void load_pad_names(void)
             g_pad_name[i].data = k_fallback[i]; g_pad_name[i].num = n + 1; g_pad_name[i].max = n + 1;
         }
     }
-    logf("pad prompt names loaded (A button -> U+%04X)", g_pad_name[CI_A].data ? g_pad_name[CI_A].data[0] : 0, 0, 0, 0);
+    log_line("pad prompt names loaded (A button -> U+%04X)", g_pad_name[CI_A].data ? g_pad_name[CI_A].data[0] : 0, 0, 0, 0);
 }
 
 /* replaces the call to GetActionButtonName(action) inside ReplaceTokens */
@@ -494,7 +494,7 @@ static int load_xinput(void)
             return 1;
         }
     }
-    logf("xinput: no XInput DLL could be loaded", 0, 0, 0, 0);
+    log_line("xinput: no XInput DLL could be loaded", 0, 0, 0, 0);
     return 0;
 }
 
@@ -508,7 +508,7 @@ static void quit_game(void)
     void *fexec;
     if (!engine || !glog) return;
     fexec = engine + SH_ENGINE_FEXEC_OFS;
-    logf("Back+Start held: quitting the game", 0, 0, 0, 0);
+    log_line("Back+Start held: quitting the game", 0, 0, 0, 0);
     ((Exec_t)(*(void ***)fexec)[2])(fexec, 0, L"Quit", glog);
 }
 
@@ -561,12 +561,12 @@ static void pad_frame(BYTE *wviewport, float dt)
             if (cfg.pad >= 0 && (int)i != cfg.pad) continue;
             if (!st.connected[i] && !scan) continue;
             if (g_xinput_get_state(i, &one) != 0) {
-                if (st.connected[i]) { logf("pad %d disconnected", (int)i, 0, 0, 0); st.connected[i] = 0; }
+                if (st.connected[i]) { log_line("pad %d disconnected", (int)i, 0, 0, 0); st.connected[i] = 0; }
                 continue;
             }
             if (!st.connected[i]) {
                 st.connected[i] = 1;
-                logf("pad %d connected (sending as controller id %d)", (int)i, cfg.controller_id, 0, 0);
+                log_line("pad %d connected (sending as controller id %d)", (int)i, cfg.controller_id, 0, 0);
                 /* start in pad mode (the title screen is built before any button press),
                  * unless the player has already used the keyboard or mouse */
                 if (!g_seen_kbm) note_device(DEV_PAD, "pad connected", cfg.controller_id);
@@ -577,8 +577,8 @@ static void pad_frame(BYTE *wviewport, float dt)
                  (one.Gamepad.bLeftTrigger > 30) != (st.raw_lt[i] > 30) ||
                  (one.Gamepad.bRightTrigger > 30) != (st.raw_rt[i] > 30)) && st.raw_logs < 40) {
                 st.raw_logs++;
-                logf("pad %d raw: buttons=%04X LT=%d RT=%d", (int)i, one.Gamepad.wButtons,
-                     one.Gamepad.bLeftTrigger, one.Gamepad.bRightTrigger);
+                log_line("pad %d raw: buttons=%04X LT=%d RT=%d", (int)i, one.Gamepad.wButtons,
+                         one.Gamepad.bLeftTrigger, one.Gamepad.bRightTrigger);
             }
             st.raw_buttons[i] = one.Gamepad.wButtons;
             st.raw_lt[i] = one.Gamepad.bLeftTrigger; st.raw_rt[i] = one.Gamepad.bRightTrigger;
@@ -605,8 +605,8 @@ static void pad_frame(BYTE *wviewport, float dt)
     if (!st.announced) {
         int idx, num;
         fname(SH_RVA_KEY_XboxTypeS_A, &idx, &num);
-        logf("first injection: client=%08X viewport=%08X KEY_XboxTypeS_A=(%d,%d)",
-             (int)t.client, (int)t.viewport, idx, num);
+        log_line("first injection: client=%08X viewport=%08X KEY_XboxTypeS_A=(%d,%d)",
+                 (int)t.client, (int)t.viewport, idx, num);
         st.announced = 1;
     }
 
@@ -664,8 +664,8 @@ static void __fastcall hk_process_input(void *self, void *edx, float dt)
         next_summary = (now + 5000) | 1;
         if (dg.sent_keys != last_sent) {
             last_sent = dg.sent_keys;
-            logf("summary: pad key events sent=%d, reached InputMux=%d (pad axis events reaching it=%d, real keys=%d)",
-                 dg.sent_keys, dg.mux_keys_inj, dg.mux_axes_inj, dg.mux_keys_real);
+            log_line("summary: pad key events sent=%d, reached InputMux=%d (pad axis events reaching it=%d, real keys=%d)",
+                     dg.sent_keys, dg.mux_keys_inj, dg.mux_axes_inj, dg.mux_keys_real);
         }
     }
 }
@@ -676,7 +676,7 @@ static int bytes_match(const BYTE *at, const BYTE *expect, int n, const char *wh
     int i;
     for (i = 0; i < n; i++)
         if (at[i] != expect[i]) {
-            logf("%s: bytes differ at +%d (%02X, expected %02X) - skipped", (int)what, i, at[i], expect[i]);
+            log_line("%s: bytes differ at +%d (%02X, expected %02X) - skipped", (int)what, i, at[i], expect[i]);
             return 0;
         }
     return 1;
@@ -710,7 +710,7 @@ static int hook_vtable_slot(DWORD slot_rva, DWORD expect_rva, void *hook, void *
     void **slot = (void **)(g_exe + slot_rva);
     DWORD old;
     if (*slot != (void *)(g_exe + expect_rva)) {
-        logf("vtable slot %08X holds %08X, expected %08X - skipped", (int)slot, (int)*slot, (int)(g_exe + expect_rva), 0);
+        log_line("vtable slot %08X holds %08X, expected %08X - skipped", (int)slot, (int)*slot, (int)(g_exe + expect_rva), 0);
         return 0;
     }
     if (!VirtualProtect(slot, 4, 0x04 /* PAGE_READWRITE */, &old)) return 0;
@@ -804,7 +804,7 @@ static void trace_action(BYTE *script, int index, DWORD args, int opcode)
         }
     }
     line[n++] = ')'; line[n] = 0;
-    logf("%s", (int)line, 0, 0, 0);
+    log_line("%s", (int)line, 0, 0, 0);
 }
 
 /* setup(script = handler block, index, owner = runtime object, opcode, args, ctx): the caller
@@ -834,7 +834,7 @@ static void install_screen_tracer(void)
     if (!bytes_match(site, expect, 8, "action setup")) return;
     rel32 = (int)((BYTE *)hk_action_setup - (site + 5));
     jmp[0] = 0xE9; jmp[1] = (BYTE)rel32; jmp[2] = (BYTE)(rel32 >> 8); jmp[3] = (BYTE)(rel32 >> 16); jmp[4] = (BYTE)(rel32 >> 24);
-    logf("menu-script tracer %s", (int)(write_code(site, jmp, 5) ? "installed" : "FAILED"), 0, 0, 0);
+    log_line("menu-script tracer %s", (int)(write_code(site, jmp, 5) ? "installed" : "FAILED"), 0, 0, 0);
 }
 
 /* ------------------------------------------------------------ menu button icons
@@ -860,7 +860,7 @@ static int install_icon_filter_hook(void)
     DWORD slot = (DWORD)&g_icon_cmp_slot;
     if (!bytes_match(site, expect, 8, "menu icon filter")) return 0;
     if (*(DWORD *)(site + 8) != (DWORD)(g_exe + SH_RVA_ICON_FILTER_IAT)) {
-        logf("menu icon filter: unexpected compare import %08X - not hooking", (int)*(DWORD *)(site + 8), 0, 0, 0);
+        log_line("menu icon filter: unexpected compare import %08X - not hooking", (int)*(DWORD *)(site + 8), 0, 0, 0);
         return 0;
     }
     g_icon_cmp_slot = hk_icon_name_cmp;
@@ -906,8 +906,8 @@ static void install_glyph_hooks(void)
             ok &= redirect_call(k_replace_tokens_calls[i], expect, (void *)hk_replace_tokens, "ReplaceTokens call");
         }
     }
-    logf("button prompt glyph hooks %s (mode %d)", (int)(ok ? "installed" : "INCOMPLETE"), cfg.glyphs, 0, 0);
-    logf("menu icon filter hook %s", (int)(install_icon_filter_hook() ? "installed" : "FAILED"), 0, 0, 0);
+    log_line("button prompt glyph hooks %s (mode %d)", (int)(ok ? "installed" : "INCOMPLETE"), cfg.glyphs, 0, 0);
+    log_line("menu icon filter hook %s", (int)(install_icon_filter_hook() ? "installed" : "FAILED"), 0, 0, 0);
 }
 
 static int install_hook(void)
@@ -920,22 +920,22 @@ static int install_hook(void)
     nt = g_exe + *(int *)(g_exe + 0x3c);
     ts = *(DWORD *)(nt + 8);
     if (ts != SH_EXE_TIMESTAMP) {
-        logf("unsupported executable (timestamp %08X, expected %08X) - not hooking", (int)ts, SH_EXE_TIMESTAMP, 0, 0);
+        log_line("unsupported executable (timestamp %08X, expected %08X) - not hooking", (int)ts, SH_EXE_TIMESTAMP, 0, 0);
         return 0;
     }
     g_orig_process_input = (ProcessInput_t)(g_exe + SH_RVA_PROCESSINPUT);
     if (!redirect_call(SH_RVA_PROCESSINPUT_CALL, expect, (void *)hk_process_input, "ProcessInput call"))
         return 0;
-    logf("hooked ProcessInput call at %08X (exe base %08X)", (int)(g_exe + SH_RVA_PROCESSINPUT_CALL), (int)g_exe, 0, 0);
+    log_line("hooked ProcessInput call at %08X (exe base %08X)", (int)(g_exe + SH_RVA_PROCESSINPUT_CALL), (int)g_exe, 0, 0);
     if (hook_vtable_slot(SH_RVA_MUX_VT_INPUTKEY, SH_MUX_INPUTKEY_ORIG, (void *)hk_mux_key, (void **)&g_orig_mux_key) &&
         hook_vtable_slot(SH_RVA_MUX_VT_INPUTAXIS, SH_MUX_INPUTAXIS_ORIG, (void *)hk_mux_axis, (void **)&g_orig_mux_axis))
-        logf("InputMux diagnostics hooked", 0, 0, 0, 0);
+        log_line("InputMux diagnostics hooked", 0, 0, 0, 0);
     /* last-used device tracking (real keyboard/mouse events): both the glyphs and the stick
      * camera follow it, so it is needed whenever either is on */
     if (cfg.glyphs || cfg.stick_camera) {
         int a = hook_vtable_slot(SH_RVA_VPC_VT_INPUTKEY, SH_VPC_INPUTKEY_ORIG, (void *)hk_vpc_key, (void **)&g_orig_vpc_key);
         int b = hook_vtable_slot(SH_RVA_VPC_VT_INPUTAXIS, SH_VPC_INPUTAXIS_ORIG, (void *)hk_vpc_axis, (void **)&g_orig_vpc_axis);
-        logf("device tracking hooks %s", (int)(a && b ? "installed" : "INCOMPLETE"), 0, 0, 0);
+        log_line("device tracking hooks %s", (int)(a && b ? "installed" : "INCOMPLETE"), 0, 0, 0);
     }
     if (cfg.glyphs) install_glyph_hooks();
     if (cfg.trace_screens) install_screen_tracer();
@@ -943,7 +943,7 @@ static int install_hook(void)
         void *dummy;
         int a = hook_vtable_slot(SH_RVA_WOOENGINEINFO_VT_MOUSECAM, SH_RVA_MOUSE_CAMERA_STUB, (void *)hk_use_mouse_camera, &dummy);
         int b = hook_vtable_slot(SH_RVA_SHENGINEINFO_VT_MOUSECAM, SH_RVA_MOUSE_CAMERA_STUB, (void *)hk_use_mouse_camera, &dummy);
-        logf("stick camera hook %s (mode %d)", (int)(a && b ? "installed" : "INCOMPLETE"), cfg.stick_camera, 0, 0);
+        log_line("stick camera hook %s (mode %d)", (int)(a && b ? "installed" : "INCOMPLETE"), cfg.stick_camera, 0, 0);
     }
     return 1;
 }
@@ -965,7 +965,7 @@ BOOL WINAPI DllMain(HMODULE mod, DWORD reason, void *reserved)
             g_log = CreateFileA(logpath, 0x40000000 /* GENERIC_WRITE */, 1 /* FILE_SHARE_READ */, 0,
                                 2 /* CREATE_ALWAYS */, 0x80, 0);
         }
-        logf("shpad loaded (enabled=%d pad=%d controller_id=%d)", cfg.enabled, cfg.pad, cfg.controller_id, 0);
+        log_line("shpad loaded (enabled=%d pad=%d controller_id=%d)", cfg.enabled, cfg.pad, cfg.controller_id, 0);
         if (cfg.enabled) install_hook();
     }
     return 1;
