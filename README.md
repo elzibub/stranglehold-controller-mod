@@ -51,6 +51,16 @@ python3 -m venv .venv
 
 Building the DLL needs `clang`, `lld` and `llvm` (for `llvm-dlltool`); no Windows SDK or MinGW is required. On Linux, `install.py` builds the DLL automatically when `dll/build/DFEngine.dll` is missing. You can also build it yourself with `dll/build.sh`.
 
+### Making a release
+
+Push a version tag, and GitHub Actions builds the zip and publishes the release:
+
+```sh
+git tag v0.2 && git push origin v0.2
+```
+
+Versions starting `v0.` or containing a hyphen (`v1.0-rc1`) are marked as pre-releases.
+
 ### Updating
 
 Run `install.py` again with a newer version. It always patches from the pristine backups, and it keeps your `shpad.ini`, adding any settings the new version introduced.
