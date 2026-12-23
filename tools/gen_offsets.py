@@ -148,6 +148,17 @@ def main():
     print(f'#define SH_RVA_WOOENGINEINFO_VT_MOUSECAM   0x{ei["UWooEngineInfo"] + 0xF0 - base:08X}u')
     print(f'#define SH_RVA_SHENGINEINFO_VT_MOUSECAM    0x{ei["UStrangleholdEngineInfo"] + 0xF0 - base:08X}u')
     print(f'#define SH_RVA_MOUSE_CAMERA_STUB           0x{0x567A30 - base:08X}u')
+    # standoff reticle (UStrangleholdPlanFSMAction_MexicanStandoffReticuleUpdate, 0x609020): moves the
+    # reticle by the stick (Desire_CameraOrbitX/Y), then a PC-only tail overwrites the position with the
+    # mouse cursor (Desire_ScreenMouseX/Y). This is the tail's call to SetPosition(x, y).
+    ret_call, ret_fn = 0x6092B9, 0x5B9F80
+    rb = x.bytes_at(ret_call, 5)
+    assert rb[0] == 0xE8 and ret_call + 5 + struct.unpack('<i', rb[1:])[0] == ret_fn, 'reticle call mismatch'
+    assert x.bytes_at(ret_fn, 25) == bytes.fromhex('f30f10442404f30f114154f30f10442408f30f114158c20800'), 'reticle setter mismatch'
+    print('/* standoff reticle: PC-only "SetPosition(mouse cursor)" call (thiscall, 2 floats, ret 8) */')
+    print(f'#define SH_RVA_RETICLE_MOUSE_CALL 0x{ret_call - base:08X}u')
+    print(f'#define SH_RVA_RETICLE_SET_POS    0x{ret_fn - base:08X}u')
+    print(f'#define SH_RETICLE_MOUSE_CALL_BYTES {{ {", ".join("0x%02X" % c for c in rb)} }}')
     # the menu's Exit action: GEngine->Exec(L"Quit", *GLog) at 0x6D22A1
     qb = x.bytes_at(0x6D22A1, 29)
     assert qb == bytes.fromhex('8b0de8e00a018b159c68fa008b41388b400883c1385268a0f2df00ffd0'), 'quit handler mismatch'

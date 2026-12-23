@@ -82,7 +82,7 @@ This is the Xbox 360 layout.
 | Start / Back | Pause / select |
 | Menus | D-pad or stick to move, A to accept, B to go back |
 
-- **Standoffs:** RT shoots.
+- **Standoffs:** left stick dodges, right stick aims, RT shoots.
 - **Turret:** RT shoots, RB triggers Tequila Time.
 - **Cutscenes:** A or Start.
 - **Vehicles** keep the original PC vehicle controls: A or the left stick for throttle, X to brake, B for the handbrake.
@@ -102,7 +102,7 @@ Camera speed comes from **Horizontal Speed** and **Vertical Speed** in the in-ga
 | `InvertLookY` | 0 | 1 inverts the camera's vertical axis |
 | `FocusOnly` | 1 | Ignore the controller while the game window is in the background |
 | `Glyphs` | 1 | Button prompts: 0 = keyboard/mouse only, 1 = follow the last device used, 2 = always controller |
-| `StickCamera` | 1 | 0 = mouse camera only, 1 = stick camera while the controller is in use, 2 = always stick |
+| `StickCamera` | 1 | Camera and standoff aiming: 0 = mouse only, 1 = right stick while the controller is in use, 2 = always stick |
 | `QuitCombo` | 1 | Hold Back + Start for 2 seconds to quit |
 | `Log` | 1 | Write `Binaries/shpad.log` |
 | `ControllerId` | -1 | Advanced: the controller id input is sent as (-1 = the keyboard/mouse path) |

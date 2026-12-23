@@ -69,6 +69,12 @@ The third-person camera family (`0x5D7A20`) asks engine-info vtable slot `+0xF0`
 
 On PC that slot is a shared stub that returns 1; the console builds returned 0. shpad redirects the slot for `UWooEngineInfo` and `UStrangleholdEngineInfo` so it returns 0 while the pad is the last device used. Configure this with `StickCamera=` in `shpad.ini`.
 
+## Standoff reticle
+
+`UStrangleholdPlanFSMAction_MexicanStandoffReticuleUpdate` (`0x609020`) still has the console behaviour: it moves the reticle by `Desire_CameraOrbitX/Y` (the right stick), scaled by the cooked speeds (0.5 screens per second). The PC build adds a tail that then sets the reticle to the mouse cursor (`Desire_ScreenMouseX/Y`) every frame, moved or not, which undoes the stick.
+
+shpad redirects that last `SetPosition` call (`0x6092B9`) and drops it while the stick camera is in use, so it follows `StickCamera=` too. Moving the mouse hands the reticle back to the cursor.
+
 ## Menu layout data (WooScreenSet)
 
 Every `ui_*.xxx` package holds one `WooScreenSet` object. Its `RawData` field is a chunked binary format. In the file, the four-character tags are stored byte-reversed: `SSET` appears as `TESS`, `SDAT` as `TADS`, and so on.

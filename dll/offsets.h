@@ -28,6 +28,10 @@ static const unsigned k_replace_tokens_calls[] = { 0x002BE8F4u, 0x002BEDBEu, 0x0
 #define SH_RVA_WOOENGINEINFO_VT_MOUSECAM   0x009EF254u
 #define SH_RVA_SHENGINEINFO_VT_MOUSECAM    0x009B86B4u
 #define SH_RVA_MOUSE_CAMERA_STUB           0x00167A30u
+/* standoff reticle: PC-only "SetPosition(mouse cursor)" call (thiscall, 2 floats, ret 8) */
+#define SH_RVA_RETICLE_MOUSE_CALL 0x002092B9u
+#define SH_RVA_RETICLE_SET_POS    0x001B9F80u
+#define SH_RETICLE_MOUSE_CALL_BYTES { 0xE8, 0xC2, 0x0C, 0xFB, 0xFF }
 /* menu Exit = GEngine->Exec(L"Quit", *GLog): GEngine ptr, FExec sub-object +0x38, vtable slot 2 */
 #define SH_RVA_GENGINE           0x00CAE0E8u
 #define SH_RVA_GLOG              0x00BA689Cu
