@@ -1,0 +1,67 @@
+# Builds DFEngine.dll and the release zip on every pull request and push to main.
+# Pushing a version tag (v*) also publishes the zip as a GitHub release.
+name: Build and release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0          # make_release.py names the zip with git describe
+          persist-credentials: false
+      - name: Install the compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld llvm
+      - name: Build the DLL and zip
+        run: python3 tools/make_release.py
+      - name: Check the DLL's imports and exports
+        run: |
+          llvm-readobj --coff-imports --coff-exports dll/build/DFEngine.dll | tee symbols.txt
+          grep -q 'Name: CreateDFEngine$' symbols.txt
+          grep -q 'Symbol: VirtualProtect ' symbols.txt
+          # a decorated import (VirtualProtect@16) would stop the game from starting
+          if grep 'Symbol: .*@' symbols.txt; then exit 1; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-zip
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-zip
+          path: dist
+      - name: Publish the release
+        run: |
+          zip="dist/stranglehold-controller-mod-$TAG.zip"
+          test -f "$zip"
+          cat > notes.md <<EOF
+          Download \`stranglehold-controller-mod-$TAG.zip\` below, then follow the [install steps](https://github.com/$GH_REPO/blob/$TAG/README.md#install). To update, run \`install.py\` again; it keeps your settings. Only the GOG version of Stranglehold is supported.
+          EOF
+          # 0.x versions and suffixed ones (v1.0-rc1) are pre-releases
+          pre=()
+          case "$TAG" in v0.*|*-*) pre=(--prerelease) ;; esac
+          gh release create "$TAG" "$zip" --verify-tag --title "$TAG" \
+            --notes-file notes.md --generate-notes "${pre[@]}"
