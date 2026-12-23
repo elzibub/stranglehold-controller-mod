@@ -29,6 +29,7 @@ jobs:
         run: |
           llvm-readobj --coff-imports --coff-exports dll/build/DFEngine.dll | tee symbols.txt
           grep -q 'Name: CreateDFEngine$' symbols.txt
+          grep -q 'ForwardedTo: DFEngine_orig.CreateDFEngine$' symbols.txt
           grep -q 'Symbol: VirtualProtect ' symbols.txt
           # a decorated import (VirtualProtect@16) would stop the game from starting
           if grep 'Symbol: .*@' symbols.txt; then exit 1; fi

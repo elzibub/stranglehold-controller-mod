@@ -1,3 +1,0 @@
-LIBRARY DFEngine
-EXPORTS
-    CreateDFEngine=DFEngine_orig.CreateDFEngine
