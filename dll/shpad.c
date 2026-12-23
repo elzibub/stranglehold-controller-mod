@@ -439,6 +439,18 @@ static int __fastcall hk_use_mouse_camera(void *self, void *edx)
     if (cfg.stick_camera == 2 || (cfg.stick_camera == 1 && g_last_device == DEV_PAD)) return 0;
     return 1;
 }
+
+/* Standoffs: the reticle update moves the reticle by the right stick, as on console, but the PC
+ * build then overwrites the position with the mouse cursor every frame, which undoes the stick.
+ * Drop that overwrite whenever the stick camera is in use. */
+typedef void (__fastcall *ReticleSetPos_t)(void *self, void *edx, float x, float y);
+
+static void __fastcall hk_reticle_mouse_pos(void *self, void *edx, float x, float y)
+{
+    if (!hk_use_mouse_camera(0, 0)) return;
+    ((ReticleSetPos_t)(g_exe + SH_RVA_RETICLE_SET_POS))(self, edx, x, y);
+}
+
 static void radial(SHORT sx, SHORT sy, int dz, float *ox, float *oy)
 {
     float x = sx < -32767 ? -32767.0f : (float)sx;
@@ -940,10 +952,13 @@ static int install_hook(void)
     if (cfg.glyphs) install_glyph_hooks();
     if (cfg.trace_screens) install_screen_tracer();
     if (cfg.stick_camera) {
+        static const BYTE reticle_call[5] = SH_RETICLE_MOUSE_CALL_BYTES;
         void *dummy;
         int a = hook_vtable_slot(SH_RVA_WOOENGINEINFO_VT_MOUSECAM, SH_RVA_MOUSE_CAMERA_STUB, (void *)hk_use_mouse_camera, &dummy);
         int b = hook_vtable_slot(SH_RVA_SHENGINEINFO_VT_MOUSECAM, SH_RVA_MOUSE_CAMERA_STUB, (void *)hk_use_mouse_camera, &dummy);
         log_line("stick camera hook %s (mode %d)", (int)(a && b ? "installed" : "INCOMPLETE"), cfg.stick_camera, 0, 0);
+        a = redirect_call(SH_RVA_RETICLE_MOUSE_CALL, reticle_call, (void *)hk_reticle_mouse_pos, "standoff reticle call");
+        log_line("standoff reticle hook %s", (int)(a ? "installed" : "FAILED"), 0, 0, 0);
     }
     return 1;
 }
